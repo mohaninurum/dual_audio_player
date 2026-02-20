@@ -1,12 +1,15 @@
 package com.example.dual_audio_player
 
 import android.Manifest
+import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.net.Uri
 import android.os.Build
+import android.provider.MediaStore
 import androidx.annotation.NonNull
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -47,6 +50,10 @@ class MainActivity : FlutterActivity() {
                     requestPermissions()
                     result.success(null)
                 }
+                "getAudioFiles" -> {
+                    val audioFiles = getAudioFiles()
+                    result.success(audioFiles)
+                }
                 else -> {
                     result.notImplemented()
                 }
@@ -62,6 +69,12 @@ class MainActivity : FlutterActivity() {
             permissions.add(Manifest.permission.BLUETOOTH_CONNECT)
         }
         
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            permissions.add(Manifest.permission.READ_MEDIA_AUDIO)
+        } else {
+            permissions.add(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        
         val permissionsToRequest = permissions.filter {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
@@ -69,6 +82,52 @@ class MainActivity : FlutterActivity() {
         if (permissionsToRequest.isNotEmpty()) {
             ActivityCompat.requestPermissions(this, permissionsToRequest.toTypedArray(), PERMISSION_REQUEST_CODE)
         }
+    }
+
+    private fun getAudioFiles(): List<Map<String, String>> {
+        val audioList = mutableListOf<Map<String, String>>()
+        val projection = arrayOf(
+            MediaStore.Audio.Media._ID,
+            MediaStore.Audio.Media.DISPLAY_NAME,
+            MediaStore.Audio.Media.ARTIST,
+            MediaStore.Audio.Media.DATA
+        )
+
+        val cursor = contentResolver.query(
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+            projection,
+            null,
+            null,
+            null
+        )
+
+        cursor?.use {
+            val idColumn = it.getColumnIndexOrThrow(MediaStore.Audio.Media._ID)
+            val nameColumn = it.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME)
+            val artistColumn = it.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+            val dataColumn = it.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
+
+            while (it.moveToNext()) {
+                val id = it.getLong(idColumn)
+                val name = it.getString(nameColumn)
+                val artist = it.getString(artistColumn)
+                val data = it.getString(dataColumn)
+
+                val contentUri: Uri = ContentUris.withAppendedId(
+                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                    id
+                )
+
+                audioList.add(mapOf(
+                    "id" to id.toString(),
+                    "name" to name,
+                    "artist" to artist,
+                    "path" to data,
+                    "uri" to contentUri.toString()
+                ))
+            }
+        }
+        return audioList
     }
 
     private fun playAudio(index: Int, url: String, output: String, result: MethodChannel.Result) {
@@ -81,7 +140,12 @@ class MainActivity : FlutterActivity() {
         }
 
         try {
-            mediaPlayer.setDataSource(url)
+            if (url.startsWith("content://")) {
+                mediaPlayer.setDataSource(this, Uri.parse(url))
+            } else {
+                mediaPlayer.setDataSource(url)
+            }
+            
             mediaPlayer.setOnPreparedListener { mp ->
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
                     val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
