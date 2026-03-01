@@ -53,4 +53,86 @@ class AudioLocalDataSource {
       throw Exception("Set DJ Mode error: ${e.message}");
     }
   }
+
+  Future<void> pause(int playerIndex) async {
+    try {
+      await _platform.invokeMethod('pause', {'index': playerIndex});
+    } on PlatformException catch (e) {
+      throw Exception("Pause error: ${e.message}");
+    }
+  }
+
+  Future<void> resume(int playerIndex) async {
+    try {
+      await _platform.invokeMethod('resume', {'index': playerIndex});
+    } on PlatformException catch (e) {
+      throw Exception("Resume error: ${e.message}");
+    }
+  }
+
+  Future<void> seekTo(int playerIndex, int positionMs) async {
+    try {
+      await _platform.invokeMethod('seekTo', {'index': playerIndex, 'position': positionMs});
+    } on PlatformException catch (e) {
+      throw Exception("Seek error: ${e.message}");
+    }
+  }
+
+  Future<int> getPosition(int playerIndex) async {
+    try {
+      final pos = await _platform.invokeMethod('getPosition', {'index': playerIndex});
+      return pos as int? ?? 0;
+    } on PlatformException catch (e) {
+      return 0;
+    }
+  }
+
+  Future<int> getDuration(int playerIndex) async {
+    try {
+      final duration = await _platform.invokeMethod('getDuration', {'index': playerIndex});
+      return duration as int? ?? 0;
+    } on PlatformException catch (e) {
+      return 0;
+    }
+  }
+
+  Future<void> setVolume(int playerIndex, double volume) async {
+    try {
+      await _platform.invokeMethod('setVolume', {'index': playerIndex, 'volume': volume});
+    } on PlatformException catch (e) {
+      throw Exception("Set volume error: ${e.message}");
+    }
+  }
+
+  Future<Map<String, dynamic>> getEqBands(int playerIndex) async {
+    try {
+      final result = await _platform.invokeMethod('getEqBands', {'index': playerIndex});
+      return result != null ? Map<String, dynamic>.from(result) : {};
+    } on PlatformException catch (e) {
+      return {};
+    }
+  }
+
+  Future<void> setEqBandLevel(int playerIndex, int bandIndex, int level) async {
+    try {
+      await _platform.invokeMethod('setEqBandLevel', {
+        'index': playerIndex,
+        'bandIndex': bandIndex,
+        'level': level,
+      });
+    } on PlatformException catch (e) {
+      throw Exception("Set EQ band error: ${e.message}");
+    }
+  }
+
+  Future<void> setBassBoostMode(int playerIndex, String mode) async {
+    try {
+      await _platform.invokeMethod('setBassBoostMode', {
+        'index': playerIndex,
+        'mode': mode,
+      });
+    } on PlatformException catch (e) {
+      throw Exception("Set Bass Boost error: ${e.message}");
+    }
+  }
 }

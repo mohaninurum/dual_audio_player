@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers/audio_provider.dart';
+import '../screens/eq_screen.dart';
 
 class DeckWidget extends ConsumerStatefulWidget {
   final int index;
@@ -95,7 +96,7 @@ class _DeckWidgetState extends ConsumerState<DeckWidget> {
             ),
           ),
           
-          // Now Playing
+        // Now Playing
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16.0),
             child: Row(
@@ -107,13 +108,13 @@ class _DeckWidgetState extends ConsumerState<DeckWidget> {
                     width: 50,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: deckState.isPlaying ? deckColor : Colors.transparent,
+                      color: deckState.isPlaying && !deckState.isPaused ? deckColor : Colors.transparent,
                       border: Border.all(color: deckColor, width: 2),
-                      boxShadow: deckState.isPlaying ? [BoxShadow(color: deckColor.withOpacity(0.6), blurRadius: 12)] : [],
+                      boxShadow: deckState.isPlaying && !deckState.isPaused ? [BoxShadow(color: deckColor.withOpacity(0.6), blurRadius: 12)] : [],
                     ),
                     child: Icon(
-                      deckState.isPlaying ? Icons.pause : Icons.play_arrow,
-                      color: deckState.isPlaying ? Colors.black : deckColor,
+                      deckState.isPlaying && !deckState.isPaused ? Icons.pause : Icons.play_arrow,
+                      color: deckState.isPlaying && !deckState.isPaused ? Colors.black : deckColor,
                       size: 28,
                     ),
                   ),
@@ -138,11 +139,80 @@ class _DeckWidgetState extends ConsumerState<DeckWidget> {
                     ],
                   ),
                 ),
+                // Volume Control (Small slider)
+                SizedBox(
+                  width: 100,
+                  height: 30,
+                  child: Row(
+                     children: [
+                        Icon(Icons.volume_down, color: Colors.white54, size: 16),
+                        Expanded(
+                           child: SliderTheme(
+                              data: SliderTheme.of(context).copyWith(
+                                trackHeight: 2,
+                                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 6),
+                                overlayShape: const RoundSliderOverlayShape(overlayRadius: 10),
+                                activeTrackColor: deckColor,
+                                inactiveTrackColor: Colors.white24,
+                                thumbColor: deckColor,
+                              ),
+                              child: Slider(
+                                 value: deckState.volume,
+                                 min: 0.0,
+                                 max: 1.0,
+                                 onChanged: (val) {
+                                    ref.read(deckProvider.notifier).setVolume(val);
+                                 },
+                              ),
+                           ),
+                        ),
+                     ],
+                  ),
+                ),
               ],
             ),
           ),
           
-          const SizedBox(height: 12),
+          // Progress Slider
+          if (deckState.selectedTrack != null)
+             Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                child: Row(
+                  children: [
+                     Text(
+                        _formatDuration(deckState.currentPositionMs),
+                        style: TextStyle(color: deckColor, fontSize: 10, fontWeight: FontWeight.bold),
+                     ),
+                     Expanded(
+                        child: SliderTheme(
+                           data: SliderTheme.of(context).copyWith(
+                             trackHeight: 2,
+                             thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 5),
+                             overlayShape: const RoundSliderOverlayShape(overlayRadius: 10),
+                             activeTrackColor: deckColor,
+                             inactiveTrackColor: Colors.white24,
+                             thumbColor: deckColor,
+                           ),
+                           child: Slider(
+                              value: deckState.currentPositionMs.toDouble().clamp(0, deckState.durationMs.toDouble() > 0 ? deckState.durationMs.toDouble() : 1),
+                              min: 0,
+                              max: deckState.durationMs.toDouble() > 0 ? deckState.durationMs.toDouble() : 1,
+                              onChanged: (val) {
+                                 ref.read(deckProvider.notifier).seekTo(val.toInt());
+                              },
+                           ),
+                        ),
+                     ),
+                     Text(
+                        _formatDuration(deckState.durationMs),
+                        style: const TextStyle(color: Colors.white54, fontSize: 10),
+                     ),
+                  ],
+                ),
+             ),
+          
+          if (deckState.selectedTrack == null)
+             const SizedBox(height: 12),
           
           // DJ FX Controls (Only available for Bluetooth Deck)
           if (isDeck1) ...[
@@ -181,13 +251,26 @@ class _DeckWidgetState extends ConsumerState<DeckWidget> {
                         ),
                       ],
                     ),
-                    Switch(
-                      value: deckState.isDjModeEnabled,
-                      onChanged: (val) => ref.read(deckProvider.notifier).toggleDjMode(),
-                      activeColor: deckColor,
-                      activeTrackColor: deckColor.withOpacity(0.3),
-                      inactiveThumbColor: Colors.grey,
-                      inactiveTrackColor: Colors.black38,
+                    Row(
+                      children: [
+                        IconButton(
+                          icon: Icon(Icons.settings_input_component, color: deckColor, size: 20),
+                          tooltip: 'Equalizer Settings',
+                          onPressed: () {
+                             Navigator.of(context).push(MaterialPageRoute(
+                                builder: (_) => EqScreen(deckIndex: widget.index)
+                             ));
+                          },
+                        ),
+                        Switch(
+                          value: deckState.isDjModeEnabled,
+                          onChanged: (val) => ref.read(deckProvider.notifier).toggleDjMode(),
+                          activeColor: deckColor,
+                          activeTrackColor: deckColor.withOpacity(0.3),
+                          inactiveThumbColor: Colors.grey,
+                          inactiveTrackColor: Colors.black38,
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -285,5 +368,13 @@ class _DeckWidgetState extends ConsumerState<DeckWidget> {
         ],
       ),
     );
+  }
+  
+  String _formatDuration(int ms) {
+    if (ms < 0) return '0:00';
+    final duration = Duration(milliseconds: ms);
+    final minutes = duration.inMinutes;
+    final seconds = duration.inSeconds % 60;
+    return '$minutes:${seconds.toString().padLeft(2, '0')}';
   }
 }

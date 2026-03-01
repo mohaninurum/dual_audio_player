@@ -68,6 +68,92 @@ class MainActivity : FlutterActivity() {
                     requestPermissions()
                     result.success(null)
                 }
+                "pause" -> {
+                    val index = call.argument<Int>("index")
+                    if (index != null) {
+                        pauseAudio(index)
+                        result.success(null)
+                    } else {
+                        result.error("INVALID_ARGUMENTS", "Missing index", null)
+                    }
+                }
+                "resume" -> {
+                    val index = call.argument<Int>("index")
+                    if (index != null) {
+                        resumeAudio(index)
+                        result.success(null)
+                    } else {
+                        result.error("INVALID_ARGUMENTS", "Missing index", null)
+                    }
+                }
+                "seekTo" -> {
+                    val index = call.argument<Int>("index")
+                    val position = call.argument<Int>("position")
+                    if (index != null && position != null) {
+                        seekAudio(index, position)
+                        result.success(null)
+                    } else {
+                        result.error("INVALID_ARGUMENTS", "Missing index or position", null)
+                    }
+                }
+                "getPosition" -> {
+                    val index = call.argument<Int>("index")
+                    if (index != null) {
+                        val pos = getAudioPosition(index)
+                        result.success(pos)
+                    } else {
+                        result.error("INVALID_ARGUMENTS", "Missing index", null)
+                    }
+                }
+                "getDuration" -> {
+                    val index = call.argument<Int>("index")
+                    if (index != null) {
+                        val duration = getAudioDuration(index)
+                        result.success(duration)
+                    } else {
+                        result.error("INVALID_ARGUMENTS", "Missing index", null)
+                    }
+                }
+                "setVolume" -> {
+                    val index = call.argument<Int>("index")
+                    val volume = call.argument<Double>("volume")
+                    if (index != null && volume != null) {
+                        setAudioVolume(index, volume.toFloat())
+                        result.success(null)
+                    } else {
+                        result.error("INVALID_ARGUMENTS", "Missing index or volume", null)
+                    }
+                }
+                "getEqBands" -> {
+                    val index = call.argument<Int>("index")
+                    if (index != null) {
+                        val bands = getEqBands(index)
+                        result.success(bands)
+                    } else {
+                        result.error("INVALID_ARGUMENTS", "Missing index", null)
+                    }
+                }
+                "setEqBandLevel" -> {
+                    val index = call.argument<Int>("index")
+                    val bandIndex = call.argument<Int>("bandIndex")
+                    val level = call.argument<Int>("level")
+                    if (index != null && bandIndex != null && level != null) {
+                        setEqBandLevelLocal(index, bandIndex, level)
+                        result.success(null)
+                    } else {
+                        result.error("INVALID_ARGUMENTS", "Missing parameters for setEqBandLevel", null)
+                    }
+                }
+                "setBassBoostMode" -> {
+                    val index = call.argument<Int>("index")
+                    val mode = call.argument<String>("mode")
+                    if (index != null && mode != null) {
+                        setBassBoostModeLocal(index, mode)
+                        result.success(null)
+                    } else {
+                        result.error("INVALID_ARGUMENTS", "Missing index or mode", null)
+                    }
+                }
                 "getAudioFiles" -> {
                     val audioFiles = getAudioFiles()
                     result.success(audioFiles)
@@ -304,6 +390,109 @@ class MainActivity : FlutterActivity() {
             mediaPlayer2?.release()
             mediaPlayer2 = null
             releaseEffects(2)
+        }
+    }
+
+    private fun pauseAudio(index: Int) {
+        val player = if (index == 1) mediaPlayer1 else mediaPlayer2
+        if (player?.isPlaying == true) {
+            player.pause()
+        }
+    }
+
+    private fun resumeAudio(index: Int) {
+        val player = if (index == 1) mediaPlayer1 else mediaPlayer2
+        if (player != null && !player.isPlaying) {
+            player.start()
+        }
+    }
+
+    private fun seekAudio(index: Int, positionMs: Int) {
+        val player = if (index == 1) mediaPlayer1 else mediaPlayer2
+        player?.seekTo(positionMs)
+    }
+
+    private fun getAudioPosition(index: Int): Int {
+        val player = if (index == 1) mediaPlayer1 else mediaPlayer2
+        return player?.currentPosition ?: 0
+    }
+
+    private fun getAudioDuration(index: Int): Int {
+        val player = if (index == 1) mediaPlayer1 else mediaPlayer2
+        return player?.duration ?: 0
+    }
+
+    private fun setAudioVolume(index: Int, volume: Float) {
+        val player = if (index == 1) mediaPlayer1 else mediaPlayer2
+        player?.setVolume(volume, volume)
+    }
+
+    private fun getEqBands(index: Int): Map<String, Any> {
+        val eq = if (index == 1) equalizer1 else equalizer2
+        if (eq == null) return emptyMap()
+
+        try {
+            val numBands = eq.numberOfBands
+            val levelRange = eq.bandLevelRange
+            val minLevel = levelRange[0].toInt()
+            val maxLevel = levelRange[1].toInt()
+
+            val bands = mutableListOf<Map<String, Any>>()
+            for (i in 0 until numBands) {
+                val centerFreq = eq.getCenterFreq(i.toShort()) / 1000 // Convert mHz to Hz
+                val currentLevel = eq.getBandLevel(i.toShort()).toInt()
+                bands.add(mapOf(
+                    "index" to i,
+                    "centerFrequency" to centerFreq,
+                    "level" to currentLevel
+                ))
+            }
+
+            return mapOf(
+                "minLevel" to minLevel,
+                "maxLevel" to maxLevel,
+                "bands" to bands
+            )
+        } catch (e: Exception) {
+            e.printStackTrace()
+            return emptyMap()
+        }
+    }
+
+    private fun setEqBandLevelLocal(index: Int, bandIndex: Int, level: Int) {
+        val eq = if (index == 1) equalizer1 else equalizer2
+        try {
+            eq?.setBandLevel(bandIndex.toShort(), level.toShort())
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    private fun setBassBoostModeLocal(index: Int, mode: String) {
+        val bassBoost = if (index == 1) bassBoost1 else bassBoost2
+        try {
+            if (bassBoost == null) return
+            
+            if (!bassBoost.strengthSupported) {
+                return
+            }
+
+            when (mode.lowercase()) {
+                "off" -> {
+                    bassBoost.enabled = false
+                    bassBoost.setStrength(0.toShort())
+                }
+                "deep" -> {
+                    bassBoost.enabled = true
+                    bassBoost.setStrength(500.toShort()) // 50%
+                }
+                "enhanced" -> {
+                    bassBoost.enabled = true
+                    bassBoost.setStrength(1000.toShort()) // 100% max
+                }
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
         }
     }
 
