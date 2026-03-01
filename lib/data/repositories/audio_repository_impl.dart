@@ -26,4 +26,9 @@ class AudioRepositoryImpl implements AudioRepository {
   Future<void> stop({required int playerIndex}) async {
     await localDataSource.stop(playerIndex);
   }
+
+  @override
+  Future<void> setDjMode({required int playerIndex, required bool enabled}) async {
+    await localDataSource.setDjMode(playerIndex, enabled);
+  }
 }

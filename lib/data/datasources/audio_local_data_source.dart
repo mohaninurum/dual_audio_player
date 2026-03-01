@@ -42,4 +42,15 @@ class AudioLocalDataSource {
       throw Exception("Stop error: ${e.message}");
     }
   }
+
+  Future<void> setDjMode(int playerIndex, bool enabled) async {
+    try {
+      await _platform.invokeMethod('setDjMode', {
+        'index': playerIndex,
+        'enabled': enabled,
+      });
+    } on PlatformException catch (e) {
+      throw Exception("Set DJ Mode error: ${e.message}");
+    }
+  }
 }

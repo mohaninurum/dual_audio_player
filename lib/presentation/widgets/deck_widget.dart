@@ -144,6 +144,59 @@ class _DeckWidgetState extends ConsumerState<DeckWidget> {
           
           const SizedBox(height: 12),
           
+          // DJ FX Controls (Only available for Bluetooth Deck)
+          if (isDeck1) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16.0),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                decoration: BoxDecoration(
+                  color: deckState.isDjModeEnabled ? deckColor.withOpacity(0.2) : Colors.black12,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: deckState.isDjModeEnabled ? deckColor : Colors.white12,
+                    width: 1,
+                  ),
+                  boxShadow: deckState.isDjModeEnabled ? [BoxShadow(color: deckColor.withOpacity(0.3), blurRadius: 8)] : [],
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.graphic_eq,
+                          color: deckState.isDjModeEnabled ? deckColor : Colors.white54,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'DJ BASS SYSTEM',
+                          style: TextStyle(
+                            color: deckState.isDjModeEnabled ? deckColor : Colors.white54,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                            letterSpacing: 1.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Switch(
+                      value: deckState.isDjModeEnabled,
+                      onChanged: (val) => ref.read(deckProvider.notifier).toggleDjMode(),
+                      activeColor: deckColor,
+                      activeTrackColor: deckColor.withOpacity(0.3),
+                      inactiveThumbColor: Colors.grey,
+                      inactiveTrackColor: Colors.black38,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            
+            const SizedBox(height: 12),
+          ],
+          
           // Search Bar
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16.0),

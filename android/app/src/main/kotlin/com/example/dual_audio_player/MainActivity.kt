@@ -7,6 +7,8 @@ import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaPlayer
+import android.media.audiofx.BassBoost
+import android.media.audiofx.Equalizer
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -21,6 +23,12 @@ class MainActivity : FlutterActivity() {
     private val CHANNEL = "com.example.dual_audio_player/audio"
     private var mediaPlayer1: MediaPlayer? = null
     private var mediaPlayer2: MediaPlayer? = null
+    private var bassBoost1: BassBoost? = null
+    private var bassBoost2: BassBoost? = null
+    private var equalizer1: Equalizer? = null
+    private var equalizer2: Equalizer? = null
+    private var isDjMode1: Boolean = false
+    private var isDjMode2: Boolean = false
     private val PERMISSION_REQUEST_CODE = 100
 
     override fun configureFlutterEngine(@NonNull flutterEngine: FlutterEngine) {
@@ -44,6 +52,16 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     } else {
                         result.error("INVALID_ARGUMENTS", "Missing index", null)
+                    }
+                }
+                "setDjMode" -> {
+                    val index = call.argument<Int>("index")
+                    val enabled = call.argument<Boolean>("enabled")
+                    if (index != null && enabled != null) {
+                        setDjMode(index, enabled)
+                        result.success(null)
+                    } else {
+                        result.error("INVALID_ARGUMENTS", "Missing index or enabled parameter", null)
                     }
                 }
                 "requestPermissions" -> {
@@ -133,9 +151,11 @@ class MainActivity : FlutterActivity() {
     private fun playAudio(index: Int, url: String, output: String, result: MethodChannel.Result) {
         val mediaPlayer = if (index == 1) {
             mediaPlayer1?.release()
+            releaseEffects(1)
             MediaPlayer().also { mediaPlayer1 = it }
         } else {
             mediaPlayer2?.release()
+            releaseEffects(2)
             MediaPlayer().also { mediaPlayer2 = it }
         }
 
@@ -165,10 +185,15 @@ class MainActivity : FlutterActivity() {
                             result.error("DEVICE_NOT_FOUND", "Bluetooth device not found or not connected", null)
                         } catch (e: Exception) {}
                         mp.release()
+                        releaseEffects(index)
                         if (index == 1) mediaPlayer1 = null else mediaPlayer2 = null
                         return@setOnPreparedListener
                     }
                 }
+                
+                // Initialize FX
+                initEffects(index, mp.audioSessionId)
+
                 mp.start()
                 try {
                     result.success(null)
@@ -186,23 +211,109 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun initEffects(index: Int, audioSessionId: Int) {
+        try {
+            val bassBoost = BassBoost(0, audioSessionId)
+            val equalizer = Equalizer(0, audioSessionId)
+            
+            if (index == 1) {
+                bassBoost1 = bassBoost
+                equalizer1 = equalizer
+                applyDjModeToEffects(1, isDjMode1)
+            } else {
+                bassBoost2 = bassBoost
+                equalizer2 = equalizer
+                applyDjModeToEffects(2, isDjMode2)
+            }
+        } catch (e: Exception) {
+            // Devices might not support AudioFX properly
+            e.printStackTrace()
+        }
+    }
+
+    private fun setDjMode(index: Int, enabled: Boolean) {
+        if (index == 1) {
+            isDjMode1 = enabled
+        } else {
+            isDjMode2 = enabled
+        }
+        applyDjModeToEffects(index, enabled)
+    }
+
+    private fun applyDjModeToEffects(index: Int, enabled: Boolean) {
+        val bassBoost = if (index == 1) bassBoost1 else bassBoost2
+        val equalizer = if (index == 1) equalizer1 else equalizer2
+        
+        bassBoost?.let {
+            it.enabled = enabled
+            if (enabled && it.strengthSupported) {
+                it.setStrength(1000.toShort()) // Max bass boost
+            }
+        }
+
+        equalizer?.let {
+            it.enabled = enabled
+            if (enabled) {
+                val numBands = it.numberOfBands
+                val lowerBands = numBands / 3
+                val upperBands = numBands - (numBands / 3)
+                
+                for (i in 0 until numBands) {
+                    val band = i.toShort()
+                    // V-shape EQ curve for deep bass and prominent highs (DJ style)
+                    if (i < lowerBands) {
+                        it.setBandLevel(band, 1500) // +15dB for bass frequencies
+                    } else if (i >= upperBands) {
+                        it.setBandLevel(band, 1000) // +10dB for treble frequencies
+                    } else {
+                        it.setBandLevel(band, -500) // -5dB mid cut
+                    }
+                }
+            } else {
+                // Reset to flat
+                val numBands = it.numberOfBands
+                for (i in 0 until numBands) {
+                    it.setBandLevel(i.toShort(), 0)
+                }
+            }
+        }
+    }
+
+    private fun releaseEffects(index: Int) {
+        if (index == 1) {
+            bassBoost1?.release()
+            equalizer1?.release()
+            bassBoost1 = null
+            equalizer1 = null
+        } else {
+            bassBoost2?.release()
+            equalizer2?.release()
+            bassBoost2 = null
+            equalizer2 = null
+        }
+    }
+
     private fun stopAudio(index: Int) {
         if (index == 1) {
             mediaPlayer1?.stop()
             mediaPlayer1?.release()
             mediaPlayer1 = null
+            releaseEffects(1)
         } else {
             mediaPlayer2?.stop()
             mediaPlayer2?.release()
             mediaPlayer2 = null
+            releaseEffects(2)
         }
     }
 
     override fun onDestroy() {
         mediaPlayer1?.release()
         mediaPlayer1 = null
+        releaseEffects(1)
         mediaPlayer2?.release()
         mediaPlayer2 = null
+        releaseEffects(2)
         super.onDestroy()
     }
 }

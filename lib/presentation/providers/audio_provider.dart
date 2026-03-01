@@ -18,22 +18,26 @@ class DeckState {
   final bool isPlaying;
   final AudioFile? selectedTrack;
   final String searchQuery;
+  final bool isDjModeEnabled;
 
   DeckState({
     this.isPlaying = false,
     this.selectedTrack,
     this.searchQuery = '',
+    this.isDjModeEnabled = false,
   });
 
   DeckState copyWith({
     bool? isPlaying,
     AudioFile? selectedTrack,
     String? searchQuery,
+    bool? isDjModeEnabled,
   }) {
     return DeckState(
       isPlaying: isPlaying ?? this.isPlaying,
       selectedTrack: selectedTrack ?? this.selectedTrack,
       searchQuery: searchQuery ?? this.searchQuery,
+      isDjModeEnabled: isDjModeEnabled ?? this.isDjModeEnabled,
     );
   }
 }
@@ -50,6 +54,13 @@ class DeckNotifier extends Notifier<DeckState> {
 
   void setSearchQuery(String query) {
     state = state.copyWith(searchQuery: query);
+  }
+
+  Future<void> toggleDjMode() async {
+    final repository = ref.read(audioRepositoryProvider);
+    final newState = !state.isDjModeEnabled;
+    await repository.setDjMode(playerIndex: playerIndex, enabled: newState);
+    state = state.copyWith(isDjModeEnabled: newState);
   }
 
   Future<void> togglePlayPause(AudioFile? track, String outputType) async {
